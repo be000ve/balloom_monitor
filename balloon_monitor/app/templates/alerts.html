@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">告警中心</span>
+    <h2>异常告警</h2>
+    <p>查看和处理低电量、失联和数据异常告警。</p>
+  </div>
+  <div class="header-actions">
+    <select id="alert-status-filter">
+      <option value="">全部状态</option>
+      <option value="NEW">NEW</option>
+      <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+      <option value="RESOLVED">RESOLVED</option>
+    </select>
+    <button class="secondary-btn icon-btn" id="refresh-alerts">
+      <svg class="ui-icon"><use href="#icon-refresh"></use></svg>
+      <span>刷新</span>
+    </button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>类型</th>
+          <th>级别</th>
+          <th>状态</th>
+          <th>内容</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="alerts-body"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+  requirePageRoles("ADMIN", "OPERATOR");
+
+  async function loadAlerts() {
+    const status = document.getElementById("alert-status-filter").value;
+    const url = status ? `/api/alerts?status=${status}` : "/api/alerts";
+    const alerts = await apiFetch(url);
+    const tbody = document.getElementById("alerts-body");
+    tbody.innerHTML = alerts.map(alert => `
+      <tr>
+        <td>${formatDateTime(alert.triggered_at)}</td>
+        <td>${alert.alert_type}</td>
+        <td>${alert.level}</td>
+        <td><span class="status-chip ${alert.status.toLowerCase()}">${alert.status}</span></td>
+        <td>${alert.message}</td>
+        <td class="action-group">
+          <button class="secondary-btn small-btn" onclick="handleAlert(${alert.id}, 'ACKNOWLEDGED')">确认</button>
+          <button class="secondary-btn small-btn" onclick="handleAlert(${alert.id}, 'RESOLVED')">解决</button>
+        </td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" class="empty-row">暂无告警</td></tr>`;
+  }
+
+  async function handleAlert(alertId, status) {
+    const notes = window.prompt("请输入处理说明：", status === "RESOLVED" ? "已处理并恢复正常" : "已确认，处理中");
+    if (notes === null) return;
+    await apiFetch(`/api/alerts/${alertId}`, {
+      method: "PATCH",
+      body: JSON.stringify({status, resolution_notes: notes}),
+    });
+    await loadAlerts();
+  }
+
+  document.getElementById("refresh-alerts").addEventListener("click", loadAlerts);
+  document.getElementById("alert-status-filter").addEventListener("change", loadAlerts);
+
+  loadAlerts();
+</script>
+{% endblock %}

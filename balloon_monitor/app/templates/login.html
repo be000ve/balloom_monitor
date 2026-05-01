@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="login-card">
+  <div class="login-header">
+    <span class="eyebrow">V1.0</span>
+    <h2>探空气球实时监测软件</h2>
+    <p>支持任务监测、轨迹回放、告警留痕和报表导出</p>
+  </div>
+  <form id="login-form" class="panel form-grid">
+    <label>
+      <span>用户名</span>
+      <input type="text" name="username" placeholder="请输入用户名" value="admin" required>
+    </label>
+    <label>
+      <span>密码</span>
+      <input type="password" name="password" placeholder="请输入密码" value="Admin@123" required>
+    </label>
+    <button type="submit" class="primary-btn icon-btn">
+      <svg class="ui-icon"><use href="#icon-user-card"></use></svg>
+      <span>登录系统</span>
+    </button>
+    <p class="hint-text">默认账号：admin / Admin@123</p>
+    <p id="login-message" class="status-message"></p>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const loginForm = document.getElementById("login-form");
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(loginForm);
+    const payload = Object.fromEntries(formData.entries());
+    const messageEl = document.getElementById("login-message");
+    messageEl.textContent = "正在登录...";
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "登录失败");
+      }
+      setAuthState(data.access_token, data.user);
+      window.location.href = "/dashboard";
+    } catch (error) {
+      messageEl.textContent = error.message;
+    }
+  });
+</script>
+{% endblock %}

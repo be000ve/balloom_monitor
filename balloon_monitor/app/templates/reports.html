@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">报表导出</span>
+    <h2>任务报表</h2>
+    <p>查看任务摘要并导出遥测数据和告警记录。</p>
+  </div>
+  <div class="header-actions">
+    <select id="report-task-selector"></select>
+    <button class="secondary-btn icon-btn" id="load-report">
+      <svg class="ui-icon"><use href="#icon-search"></use></svg>
+      <span>加载报表</span>
+    </button>
+  </div>
+</section>
+
+<section class="card-grid summary-grid">
+  <article class="metric-card"><span>遥测总数</span><strong id="report-telemetry-count">0</strong></article>
+  <article class="metric-card"><span>告警总数</span><strong id="report-alert-count">0</strong></article>
+  <article class="metric-card"><span>最大高度</span><strong id="report-max-altitude">0</strong></article>
+  <article class="metric-card"><span>最大速度</span><strong id="report-max-speed">0</strong></article>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h3>任务摘要</h3>
+    <div class="action-group">
+      <button class="secondary-btn icon-btn" id="export-telemetry">
+        <svg class="ui-icon"><use href="#icon-export"></use></svg>
+        <span>导出遥测 CSV</span>
+      </button>
+      <button class="secondary-btn icon-btn" id="export-alerts">
+        <svg class="ui-icon"><use href="#icon-export"></use></svg>
+        <span>导出告警 CSV</span>
+      </button>
+    </div>
+  </div>
+  <div id="report-detail" class="report-detail empty-block">请选择任务以查看摘要。</div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+
+  let currentTaskId = null;
+
+  async function loadTaskOptions() {
+    const tasks = await apiFetch("/api/tasks");
+    const selector = document.getElementById("report-task-selector");
+    selector.innerHTML = tasks.map(task => `<option value="${task.id}">${task.task_code} / ${task.task_name}</option>`).join("");
+    if (tasks.length) {
+      currentTaskId = tasks[0].id;
+      selector.value = currentTaskId;
+    }
+    selector.addEventListener("change", (event) => {
+      currentTaskId = Number(event.target.value);
+    });
+  }
+
+  async function loadReport() {
+    if (!currentTaskId) return;
+    const data = await apiFetch(`/api/reports/task-summary?task_id=${currentTaskId}`);
+    document.getElementById("report-telemetry-count").textContent = data.metrics.telemetry_count;
+    document.getElementById("report-alert-count").textContent = data.metrics.alert_count;
+    document.getElementById("report-max-altitude").textContent = `${Number(data.metrics.max_altitude).toFixed(1)} m`;
+    document.getElementById("report-max-speed").textContent = `${Number(data.metrics.max_speed).toFixed(1)} m/s`;
+    document.getElementById("report-detail").innerHTML = `
+      <p><strong>任务编号：</strong>${data.task.task_code}</p>
+      <p><strong>任务名称：</strong>${data.task.task_name}</p>
+      <p><strong>执行状态：</strong>${data.task.status}</p>
+      <p><strong>执行人：</strong>${data.task.operator_name || "-"}</p>
+      <p><strong>最后位置：</strong>${data.metrics.last_position ? `${Number(data.metrics.last_position.longitude).toFixed(4)}, ${Number(data.metrics.last_position.latitude).toFixed(4)}` : "-"}</p>
+      <p><strong>最后上报：</strong>${data.metrics.last_position ? formatDateTime(data.metrics.last_position.reported_at) : "-"}</p>
+      <p><strong>最低温度：</strong>${Number(data.metrics.min_temperature).toFixed(1)} °C</p>
+      <p><strong>未解决告警：</strong>${data.metrics.unresolved_alert_count}</p>
+    `;
+  }
+
+  function exportFile(kind) {
+    const user = getCurrentUser();
+    if (!["ADMIN", "OPERATOR"].includes(user?.role)) {
+      window.alert("当前账号没有导出权限。");
+      return;
+    }
+    if (!currentTaskId) return;
+    const url = kind === "telemetry"
+      ? `/api/reports/export/telemetry.csv?task_id=${currentTaskId}`
+      : `/api/reports/export/alerts.csv?task_id=${currentTaskId}`;
+    const fileName = kind === "telemetry"
+      ? `task_${currentTaskId}_telemetry.csv`
+      : `task_${currentTaskId}_alerts.csv`;
+    downloadWithAuth(url, fileName).catch((error) => {
+      window.alert(error.message);
+    });
+  }
+
+  document.getElementById("load-report").addEventListener("click", loadReport);
+  document.getElementById("export-telemetry").addEventListener("click", () => exportFile("telemetry"));
+  document.getElementById("export-alerts").addEventListener("click", () => exportFile("alerts"));
+
+  async function boot() {
+    await loadTaskOptions();
+    await loadReport();
+    const canExport = ["ADMIN", "OPERATOR"].includes(getCurrentUser()?.role);
+    document.getElementById("export-telemetry").hidden = !canExport;
+    document.getElementById("export-alerts").hidden = !canExport;
+  }
+
+  boot();
+</script>
+{% endblock %}

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ app_name }} - {{ page_title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+</head>
+<body data-page="{{ page_key }}">
+  <svg class="icon-sprite" aria-hidden="true">
+    <symbol id="icon-dashboard" viewBox="0 0 24 24">
+      <path d="M3 13.5h8V4.5H3v9zm10 7h8v-17h-8v17zM3 20.5h8v-5H3v5zm10-7h8v-8h-8v8z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-tasks" viewBox="0 0 24 24">
+      <path d="M9 5h11v2H9V5zm0 6h11v2H9v-2zm0 6h11v2H9v-2zM4 6.5A1.5 1.5 0 1 0 4 3.5a1.5 1.5 0 0 0 0 3zm0 6A1.5 1.5 0 1 0 4 9.5a1.5 1.5 0 0 0 0 3zm0 6A1.5 1.5 0 1 0 4 15.5a1.5 1.5 0 0 0 0 3z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-devices" viewBox="0 0 24 24">
+      <path d="M7 2h10v3h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2v3H7v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2V2zm2 3h6V4H9v1zm-2 2H5v8h14V7H7zm3 11h4v-1h-4v1z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-telemetry" viewBox="0 0 24 24">
+      <path d="M4 19h16v2H2V3h2v16zm3-3 3.5-4 2.5 2 4-6 1.7 1.1L13.4 17l-2.7-2.1L8.6 17 7 16z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-alerts" viewBox="0 0 24 24">
+      <path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V8h2v5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-reports" viewBox="0 0 24 24">
+      <path d="M6 2h9l5 5v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5L14 3.5zM8 12h8v2H8v-2zm0 4h8v2H8v-2zm0-8h4v2H8V8z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-logs" viewBox="0 0 24 24">
+      <path d="M5 3h11l5 5v13a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm8 1.5V9h4.5L13 4.5zM7 12h10v2H7v-2zm0 4h10v2H7v-2z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24">
+      <path d="m19.4 13 .1-1-.1-1 2-1.5-2-3.4-2.3.9a7 7 0 0 0-1.7-1l-.3-2.5h-4l-.3 2.5c-.6.2-1.2.6-1.7 1L4.6 6.1l-2 3.4L4.6 11a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-.9c.5.4 1.1.8 1.7 1l.3 2.5h4l.3-2.5c.6-.2 1.2-.6 1.7-1l2.3.9 2-3.4-2-1.5zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-users" viewBox="0 0 24 24">
+      <path d="M16 11a4 4 0 1 0-3.999-4A4 4 0 0 0 16 11zm-8 1a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.314 0-6 2.015-6 4.5V21h12v-2.5C14 16.015 11.314 14 8 14zm8 0c-.708 0-1.388.094-2.03.27 1.2.95 2.03 2.26 2.03 3.73V21h6v-1.5c0-2.485-2.686-4.5-6-4.5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-user-card" viewBox="0 0 24 24">
+      <path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.418 0-8 2.239-8 5v1h16v-1c0-2.761-3.582-5-8-5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24">
+      <path d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.76-4.24L13 11h8V3l-3.3 3.3z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24">
+      <path d="M8 5v14l11-7L8 5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24">
+      <path d="M7 5h4v14H7V5zm6 0h4v14h-4V5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-reset" viewBox="0 0 24 24">
+      <path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-add" viewBox="0 0 24 24">
+      <path d="M19 11H13V5h-2v6H5v2h6v6h2v-6h6v-2z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24">
+      <path d="M10 4a6 6 0 1 0 3.87 10.58l4.27 4.27 1.41-1.41-4.27-4.27A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-export" viewBox="0 0 24 24">
+      <path d="M12 3 7 8h3v6h4V8h3l-5-5zm-7 13v5h14v-5h2v7H3v-7h2z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-logout" viewBox="0 0 24 24">
+      <path d="M10 17v-3H3v-4h7V7l5 5-5 5zm2-14h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8v-2h8V5h-8V3z" fill="currentColor"/>
+    </symbol>
+  </svg>
+  {% if page_key != "login" %}
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">BM</div>
+      <div>
+        <h1>{{ app_name }}</h1>
+        <p>{{ app_version }}</p>
+      </div>
+    </div>
+    <nav class="nav-links">
+      <a href="/dashboard" class="{% if page_key == 'dashboard' %}active{% endif %}">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-dashboard"></use></svg></span>
+        <span>实时监测</span>
+      </a>
+      <a href="/tasks" class="{% if page_key == 'tasks' %}active{% endif %}" data-roles="ADMIN,OPERATOR">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-tasks"></use></svg></span>
+        <span>任务管理</span>
+      </a>
+      <a href="/devices" class="{% if page_key == 'devices' %}active{% endif %}" data-roles="ADMIN,OPERATOR">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-devices"></use></svg></span>
+        <span>设备管理</span>
+      </a>
+      <a href="/telemetry" class="{% if page_key == 'telemetry' %}active{% endif %}">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-telemetry"></use></svg></span>
+        <span>数据查询</span>
+      </a>
+      <a href="/alerts" class="{% if page_key == 'alerts' %}active{% endif %}" data-roles="ADMIN,OPERATOR">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-alerts"></use></svg></span>
+        <span>告警中心</span>
+      </a>
+      <a href="/reports" class="{% if page_key == 'reports' %}active{% endif %}">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-reports"></use></svg></span>
+        <span>报表导出</span>
+      </a>
+      <a href="/logs" class="{% if page_key == 'logs' %}active{% endif %}" data-roles="ADMIN,OPERATOR">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-logs"></use></svg></span>
+        <span>系统日志</span>
+      </a>
+      <a href="/settings" class="{% if page_key == 'settings' %}active{% endif %}" data-roles="ADMIN">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-settings"></use></svg></span>
+        <span>系统设置</span>
+      </a>
+      <a href="/users" class="{% if page_key == 'users' %}active{% endif %}" data-roles="ADMIN">
+        <span class="nav-link-icon"><svg class="ui-icon"><use href="#icon-users"></use></svg></span>
+        <span>用户管理</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div id="current-user" class="user-card"></div>
+      <button class="secondary-btn icon-btn full-width" onclick="logout()">
+        <svg class="ui-icon"><use href="#icon-logout"></use></svg>
+        <span>退出登录</span>
+      </button>
+    </div>
+  </aside>
+  {% endif %}
+  <main class="{% if page_key == 'login' %}login-main{% else %}main-shell{% endif %}">
+    {% block content %}{% endblock %}
+  </main>
+  <script src="{{ url_for('static', path='app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

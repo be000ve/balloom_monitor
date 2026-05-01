@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">用户管理</span>
+    <h2>账号与角色</h2>
+    <p>管理管理员、操作员和只读用户，支持禁用与密码重置。</p>
+  </div>
+</section>
+
+<section class="split-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <h3>新增用户</h3>
+    </div>
+    <form id="user-form" class="form-grid two-col-form">
+      <label><span>用户名</span><input name="username" required></label>
+      <label><span>姓名</span><input name="full_name"></label>
+      <label><span>初始密码</span><input name="password" type="password" required></label>
+      <label>
+        <span>角色</span>
+        <select name="role">
+          <option value="ADMIN">ADMIN</option>
+          <option value="OPERATOR">OPERATOR</option>
+          <option value="VIEWER">VIEWER</option>
+        </select>
+      </label>
+      <label class="checkbox-row"><input type="checkbox" name="is_active" checked><span>启用账号</span></label>
+      <button type="submit" class="primary-btn icon-btn">
+        <svg class="ui-icon"><use href="#icon-add"></use></svg>
+        <span>创建用户</span>
+      </button>
+    </form>
+    <p id="user-message" class="status-message"></p>
+  </article>
+
+  <article class="panel">
+    <div class="panel-header">
+      <h3>用户列表</h3>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>用户名</th>
+            <th>姓名</th>
+            <th>角色</th>
+            <th>状态</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="users-body"></tbody>
+      </table>
+    </div>
+  </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+  requirePageRoles("ADMIN");
+
+  let userRows = [];
+
+  function roleSelectHtml(user) {
+    return ["ADMIN", "OPERATOR", "VIEWER"].map(role => `
+      <option value="${role}" ${role === user.role ? "selected" : ""}>${role}</option>
+    `).join("");
+  }
+
+  async function loadUsers() {
+    userRows = await apiFetch("/api/users");
+    const tbody = document.getElementById("users-body");
+    tbody.innerHTML = userRows.map(user => `
+      <tr>
+        <td>${user.username}</td>
+        <td><input id="full-name-${user.id}" value="${user.full_name || ""}"></td>
+        <td>
+          <select id="role-${user.id}">
+            ${roleSelectHtml(user)}
+          </select>
+        </td>
+        <td>
+          <label class="inline-check">
+            <input type="checkbox" id="active-${user.id}" ${user.is_active ? "checked" : ""}>
+            <span class="status-chip ${user.is_active ? "online" : "offline"}">${user.is_active ? "启用" : "禁用"}</span>
+          </label>
+        </td>
+        <td>${formatDateTime(user.created_at)}</td>
+        <td class="action-group">
+          <button class="secondary-btn small-btn" onclick="saveUser(${user.id})">保存</button>
+          <button class="secondary-btn small-btn" onclick="resetPassword(${user.id}, '${user.username}')">重置密码</button>
+        </td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" class="empty-row">暂无用户</td></tr>`;
+  }
+
+  async function saveUser(userId) {
+    const full_name = document.getElementById(`full-name-${userId}`).value;
+    const role = document.getElementById(`role-${userId}`).value;
+    const is_active = document.getElementById(`active-${userId}`).checked;
+    await apiFetch(`/api/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({full_name, role, is_active}),
+    });
+    await loadUsers();
+  }
+
+  async function resetPassword(userId, username) {
+    const password = window.prompt(`请输入用户 ${username} 的新密码：`, "Reset@123");
+    if (password === null) return;
+    await apiFetch(`/api/users/${userId}/password`, {
+      method: "PATCH",
+      body: JSON.stringify({password}),
+    });
+    window.alert("密码已重置。");
+  }
+
+  document.getElementById("user-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    const payload = Object.fromEntries(formData.entries());
+    payload.is_active = formData.get("is_active") === "on";
+    try {
+      await apiFetch("/api/users", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      document.getElementById("user-message").textContent = "用户创建成功。";
+      event.target.reset();
+      await loadUsers();
+    } catch (error) {
+      document.getElementById("user-message").textContent = error.message;
+    }
+  });
+
+  loadUsers();
+</script>
+{% endblock %}

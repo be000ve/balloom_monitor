@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">设备管理</span>
+    <h2>遥测设备</h2>
+    <p>维护设备档案并绑定任务。</p>
+  </div>
+</section>
+
+<section class="split-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <h3>创建设备</h3>
+    </div>
+    <form id="device-form" class="form-grid two-col-form">
+      <label><span>设备编号</span><input name="device_code" required></label>
+      <label><span>设备名称</span><input name="device_name" required></label>
+      <label><span>设备型号</span><input name="device_model"></label>
+      <label>
+        <span>通信方式</span>
+        <select name="communication_type">
+          <option value="HTTP">HTTP</option>
+          <option value="TCP">TCP</option>
+          <option value="MQTT">MQTT</option>
+          <option value="SERIAL">SERIAL</option>
+        </select>
+      </label>
+      <label class="checkbox-row"><input type="checkbox" name="is_active" checked><span>启用设备</span></label>
+      <button type="submit" class="primary-btn icon-btn">
+        <svg class="ui-icon"><use href="#icon-add"></use></svg>
+        <span>保存设备</span>
+      </button>
+    </form>
+    <p id="device-message" class="status-message"></p>
+  </article>
+
+  <article class="panel">
+    <div class="panel-header">
+      <h3>设备列表</h3>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>设备编号</th>
+            <th>名称</th>
+            <th>状态</th>
+            <th>最近上报</th>
+            <th>绑定任务</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="devices-body"></tbody>
+      </table>
+    </div>
+  </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+  requirePageRoles("ADMIN", "OPERATOR");
+
+  let tasks = [];
+
+  async function loadTaskOptions() {
+    tasks = await apiFetch("/api/tasks");
+  }
+
+  function taskOptionHtml(selectedTaskId) {
+    return `<option value="">未绑定</option>` + tasks.map(task => `
+      <option value="${task.id}" ${Number(selectedTaskId) === Number(task.id) ? "selected" : ""}>
+        ${task.task_code}
+      </option>
+    `).join("");
+  }
+
+  async function loadDevices() {
+    const devices = await apiFetch("/api/devices");
+    const tbody = document.getElementById("devices-body");
+    tbody.innerHTML = devices.map(device => `
+      <tr>
+        <td>${device.device_code}</td>
+        <td>${device.device_name}</td>
+        <td><span class="status-chip ${device.status.toLowerCase()}">${device.status}</span></td>
+        <td>${formatDateTime(device.last_reported_at)}</td>
+        <td>
+          <select id="assign-${device.id}">
+            ${taskOptionHtml(device.current_task_id)}
+          </select>
+        </td>
+        <td>
+          <button class="secondary-btn small-btn" onclick="assignDevice(${device.id})">保存绑定</button>
+        </td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" class="empty-row">暂无设备</td></tr>`;
+  }
+
+  async function assignDevice(deviceId) {
+    const selected = document.getElementById(`assign-${deviceId}`).value;
+    await apiFetch(`/api/devices/${deviceId}/assignment`, {
+      method: "PATCH",
+      body: JSON.stringify({task_id: selected ? Number(selected) : null}),
+    });
+    await loadDevices();
+  }
+
+  document.getElementById("device-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    const payload = Object.fromEntries(formData.entries());
+    payload.is_active = formData.get("is_active") === "on";
+    try {
+      await apiFetch("/api/devices", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      document.getElementById("device-message").textContent = "设备创建成功。";
+      event.target.reset();
+      await loadDevices();
+    } catch (error) {
+      document.getElementById("device-message").textContent = error.message;
+    }
+  });
+
+  async function boot() {
+    await loadTaskOptions();
+    await loadDevices();
+  }
+
+  boot();
+</script>
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">任务管理</span>
+    <h2>监测任务</h2>
+    <p>创建任务并维护执行状态。</p>
+  </div>
+</section>
+
+<section class="split-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <h3>新建任务</h3>
+    </div>
+    <form id="task-form" class="form-grid two-col-form">
+      <label><span>任务编号</span><input name="task_code" required></label>
+      <label><span>任务名称</span><input name="task_name" required></label>
+      <label><span>气球编号</span><input name="balloon_code"></label>
+      <label><span>载荷编号</span><input name="payload_code"></label>
+      <label><span>执行人</span><input name="operator_name"></label>
+      <label>
+        <span>状态</span>
+        <select name="status">
+          <option value="PENDING">PENDING</option>
+          <option value="RUNNING">RUNNING</option>
+        </select>
+      </label>
+      <label class="full-span"><span>备注</span><textarea name="notes" rows="4"></textarea></label>
+      <button type="submit" class="primary-btn icon-btn">
+        <svg class="ui-icon"><use href="#icon-add"></use></svg>
+        <span>保存任务</span>
+      </button>
+    </form>
+    <p id="task-message" class="status-message"></p>
+  </article>
+
+  <article class="panel">
+    <div class="panel-header">
+      <h3>任务列表</h3>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>任务编号</th>
+            <th>任务名称</th>
+            <th>状态</th>
+            <th>执行人</th>
+            <th>开始时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tasks-body"></tbody>
+      </table>
+    </div>
+  </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+  requirePageRoles("ADMIN", "OPERATOR");
+
+  async function loadTasks() {
+    const tasks = await apiFetch("/api/tasks");
+    const tbody = document.getElementById("tasks-body");
+    tbody.innerHTML = tasks.map(task => `
+      <tr>
+        <td>${task.task_code}</td>
+        <td>${task.task_name}</td>
+        <td><span class="status-chip ${task.status.toLowerCase()}">${task.status}</span></td>
+        <td>${task.operator_name || "-"}</td>
+        <td>${formatDateTime(task.start_time)}</td>
+        <td class="action-group">
+          <button class="secondary-btn small-btn" onclick="updateTaskStatus(${task.id}, 'RUNNING')">启动</button>
+          <button class="secondary-btn small-btn" onclick="updateTaskStatus(${task.id}, 'COMPLETED')">结束</button>
+        </td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" class="empty-row">暂无任务</td></tr>`;
+  }
+
+  async function updateTaskStatus(taskId, status) {
+    await apiFetch(`/api/tasks/${taskId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({status}),
+    });
+    await loadTasks();
+  }
+
+  document.getElementById("task-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    const payload = Object.fromEntries(formData.entries());
+    const messageEl = document.getElementById("task-message");
+    try {
+      await apiFetch("/api/tasks", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      messageEl.textContent = "任务创建成功。";
+      event.target.reset();
+      await loadTasks();
+    } catch (error) {
+      messageEl.textContent = error.message;
+    }
+  });
+
+  loadTasks();
+</script>
+{% endblock %}

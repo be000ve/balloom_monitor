@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">系统设置</span>
+    <h2>基础参数</h2>
+    <p>调整低电量告警和离线阈值等基础配置。</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>参数键</th>
+          <th>说明</th>
+          <th>当前值</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="settings-body"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+  requirePageRoles("ADMIN");
+
+  async function loadSettings() {
+    const settings = await apiFetch("/api/settings");
+    const tbody = document.getElementById("settings-body");
+    tbody.innerHTML = settings.map(item => `
+      <tr>
+        <td>${item.key}</td>
+        <td>${item.description}</td>
+        <td><input id="setting-${item.key}" value="${item.value}"></td>
+        <td><button class="secondary-btn small-btn" onclick="saveSetting('${item.key}')">保存</button></td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="empty-row">暂无设置</td></tr>`;
+  }
+
+  async function saveSetting(key) {
+    const value = document.getElementById(`setting-${key}`).value;
+    await apiFetch(`/api/settings/${key}`, {
+      method: "PUT",
+      body: JSON.stringify({value}),
+    });
+    await loadSettings();
+  }
+
+  loadSettings();
+</script>
+{% endblock %}

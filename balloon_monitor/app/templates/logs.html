@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">系统日志</span>
+    <h2>操作留痕</h2>
+    <p>记录登录、任务维护、设备绑定、告警处理和参数更新。</p>
+  </div>
+  <div class="header-actions">
+    <button class="secondary-btn icon-btn" id="refresh-logs">
+      <svg class="ui-icon"><use href="#icon-refresh"></use></svg>
+      <span>刷新日志</span>
+    </button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>用户</th>
+          <th>动作</th>
+          <th>对象</th>
+          <th>详情</th>
+        </tr>
+      </thead>
+      <tbody id="logs-body"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+  requirePageRoles("ADMIN", "OPERATOR");
+
+  async function loadLogs() {
+    const logs = await apiFetch("/api/logs");
+    const tbody = document.getElementById("logs-body");
+    tbody.innerHTML = logs.map(item => `
+      <tr>
+        <td>${formatDateTime(item.created_at)}</td>
+        <td>${item.username}</td>
+        <td>${item.action}</td>
+        <td>${item.target_type} / ${item.target_id}</td>
+        <td>${item.detail}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="5" class="empty-row">暂无日志</td></tr>`;
+  }
+
+  document.getElementById("refresh-logs").addEventListener("click", loadLogs);
+  loadLogs();
+</script>
+{% endblock %}

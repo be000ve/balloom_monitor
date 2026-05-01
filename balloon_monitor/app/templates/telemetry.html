@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">数据查询</span>
+    <h2>遥测历史查询</h2>
+    <p>按任务、设备和时间范围检索遥测数据，并支持导出当前结果。</p>
+  </div>
+  <div class="header-actions">
+    <button class="secondary-btn icon-btn" id="query-telemetry-btn">
+      <svg class="ui-icon"><use href="#icon-search"></use></svg>
+      <span>执行查询</span>
+    </button>
+    <button class="secondary-btn icon-btn" id="export-query-btn">
+      <svg class="ui-icon"><use href="#icon-export"></use></svg>
+      <span>导出当前结果</span>
+    </button>
+  </div>
+</section>
+
+<section class="panel">
+  <form id="telemetry-query-form" class="form-grid four-col-form">
+    <label>
+      <span>任务</span>
+      <select id="query-task-id" name="task_id">
+        <option value="">全部任务</option>
+      </select>
+    </label>
+    <label>
+      <span>设备</span>
+      <select id="query-device-id" name="device_id">
+        <option value="">全部设备</option>
+      </select>
+    </label>
+    <label>
+      <span>开始时间</span>
+      <input type="datetime-local" id="query-start-time" name="start_time">
+    </label>
+    <label>
+      <span>结束时间</span>
+      <input type="datetime-local" id="query-end-time" name="end_time">
+    </label>
+  </form>
+  <p id="telemetry-query-message" class="status-message"></p>
+</section>
+
+<section class="card-grid summary-grid">
+  <article class="metric-card">
+    <span>结果数量</span>
+    <strong id="query-count">0</strong>
+  </article>
+  <article class="metric-card">
+    <span>最高高度</span>
+    <strong id="query-max-altitude">-</strong>
+  </article>
+  <article class="metric-card">
+    <span>最低温度</span>
+    <strong id="query-min-temperature">-</strong>
+  </article>
+  <article class="metric-card">
+    <span>最近上报</span>
+    <strong id="query-last-time">-</strong>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h3>查询结果</h3>
+    <span class="dim-text">按上报时间倒序展示</span>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>任务ID</th>
+          <th>设备ID</th>
+          <th>经纬度</th>
+          <th>高度</th>
+          <th>速度</th>
+          <th>温度</th>
+          <th>湿度</th>
+          <th>气压</th>
+          <th>电量</th>
+          <th>信号</th>
+        </tr>
+      </thead>
+      <tbody id="telemetry-query-body"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+
+  let telemetryRows = [];
+
+  async function loadFilters() {
+    const [tasks, devices] = await Promise.all([
+      apiFetch("/api/tasks"),
+      apiFetch("/api/devices"),
+    ]);
+    document.getElementById("query-task-id").innerHTML =
+      `<option value="">全部任务</option>` +
+      tasks.map(task => `<option value="${task.id}">${task.task_code} / ${task.task_name}</option>`).join("");
+    document.getElementById("query-device-id").innerHTML =
+      `<option value="">全部设备</option>` +
+      devices.map(device => `<option value="${device.id}">${device.device_code} / ${device.device_name}</option>`).join("");
+  }
+
+  function updateTelemetrySummary(rows) {
+    document.getElementById("query-count").textContent = rows.length;
+    if (!rows.length) {
+      document.getElementById("query-max-altitude").textContent = "-";
+      document.getElementById("query-min-temperature").textContent = "-";
+      document.getElementById("query-last-time").textContent = "-";
+      return;
+    }
+    const maxAltitude = Math.max(...rows.map(item => Number(item.altitude)));
+    const minTemperature = Math.min(...rows.map(item => Number(item.temperature)));
+    const lastTime = rows[0].reported_at;
+    document.getElementById("query-max-altitude").textContent = `${maxAltitude.toFixed(1)} m`;
+    document.getElementById("query-min-temperature").textContent = `${minTemperature.toFixed(1)} °C`;
+    document.getElementById("query-last-time").textContent = formatDateTime(lastTime);
+  }
+
+  function renderTelemetryRows(rows) {
+    const tbody = document.getElementById("telemetry-query-body");
+    tbody.innerHTML = rows.map(item => `
+      <tr>
+        <td>${formatDateTime(item.reported_at)}</td>
+        <td>${item.task_id}</td>
+        <td>${item.device_id}</td>
+        <td>${Number(item.longitude).toFixed(4)}, ${Number(item.latitude).toFixed(4)}</td>
+        <td>${Number(item.altitude).toFixed(1)} m</td>
+        <td>${Number(item.speed).toFixed(1)} m/s</td>
+        <td>${Number(item.temperature).toFixed(1)} °C</td>
+        <td>${Number(item.humidity).toFixed(1)} %</td>
+        <td>${Number(item.pressure).toFixed(1)} hPa</td>
+        <td>${Number(item.battery_level).toFixed(1)} %</td>
+        <td>${Number(item.signal_strength).toFixed(1)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="11" class="empty-row">暂无符合条件的数据</td></tr>`;
+  }
+
+  async function runQuery() {
+    const messageEl = document.getElementById("telemetry-query-message");
+    const params = new URLSearchParams();
+    const taskId = document.getElementById("query-task-id").value;
+    const deviceId = document.getElementById("query-device-id").value;
+    const startTime = document.getElementById("query-start-time").value;
+    const endTime = document.getElementById("query-end-time").value;
+    if (taskId) params.set("task_id", taskId);
+    if (deviceId) params.set("device_id", deviceId);
+    if (startTime) params.set("start_time", startTime);
+    if (endTime) params.set("end_time", endTime);
+    params.set("limit", "1000");
+    try {
+      messageEl.textContent = "正在查询...";
+      telemetryRows = await apiFetch(`/api/telemetry/query?${params.toString()}`);
+      renderTelemetryRows(telemetryRows);
+      updateTelemetrySummary(telemetryRows);
+      messageEl.textContent = `查询完成，共 ${telemetryRows.length} 条。`;
+    } catch (error) {
+      messageEl.textContent = error.message;
+    }
+  }
+
+  function exportCurrentRows() {
+    if (!telemetryRows.length) {
+      window.alert("当前没有可导出的查询结果。");
+      return;
+    }
+    const csv = rowsToCsv(
+      ["reported_at", "task_id", "device_id", "longitude", "latitude", "altitude", "speed", "temperature", "humidity", "pressure", "battery_level", "signal_strength"],
+      telemetryRows.map(item => [
+        item.reported_at,
+        item.task_id,
+        item.device_id,
+        item.longitude,
+        item.latitude,
+        item.altitude,
+        item.speed,
+        item.temperature,
+        item.humidity,
+        item.pressure,
+        item.battery_level,
+        item.signal_strength,
+      ]),
+    );
+    downloadTextFile(csv, "telemetry_query_result.csv", "text/csv;charset=utf-8");
+  }
+
+  document.getElementById("query-telemetry-btn").addEventListener("click", runQuery);
+  document.getElementById("export-query-btn").addEventListener("click", exportCurrentRows);
+
+  async function boot() {
+    await loadFilters();
+    const canExport = ["ADMIN", "OPERATOR"].includes(getCurrentUser()?.role);
+    document.getElementById("export-query-btn").hidden = !canExport;
+    await runQuery();
+  }
+
+  boot();
+</script>
+{% endblock %}

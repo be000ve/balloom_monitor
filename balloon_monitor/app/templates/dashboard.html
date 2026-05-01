@@ -1,0 +1,672 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <span class="eyebrow">实时监测</span>
+    <h2>任务监测大屏</h2>
+    <p>查看任务状态、轨迹回放、曲线趋势和实时告警。</p>
+  </div>
+  <div class="header-actions">
+    <select id="task-selector"></select>
+    <button class="secondary-btn icon-btn" id="refresh-dashboard">
+      <svg class="ui-icon"><use href="#icon-refresh"></use></svg>
+      <span>刷新数据</span>
+    </button>
+  </div>
+</section>
+
+<section class="card-grid summary-grid">
+  <article class="metric-card">
+    <span>运行任务</span>
+    <strong id="metric-running-tasks">0</strong>
+  </article>
+  <article class="metric-card">
+    <span>设备总数</span>
+    <strong id="metric-total-devices">0</strong>
+  </article>
+  <article class="metric-card">
+    <span>在线设备</span>
+    <strong id="metric-online-devices">0</strong>
+  </article>
+  <article class="metric-card alert">
+    <span>未处理告警</span>
+    <strong id="metric-unresolved-alerts">0</strong>
+  </article>
+</section>
+
+<section class="two-column-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <h3>轨迹地图</h3>
+      <div class="playback-controls">
+        <button class="secondary-btn icon-btn" id="playback-start">
+          <svg class="ui-icon"><use href="#icon-play"></use></svg>
+          <span>开始回放</span>
+        </button>
+        <button class="secondary-btn icon-btn" id="playback-pause">
+          <svg class="ui-icon"><use href="#icon-pause"></use></svg>
+          <span>暂停</span>
+        </button>
+        <button class="secondary-btn icon-btn" id="playback-reset">
+          <svg class="ui-icon"><use href="#icon-reset"></use></svg>
+          <span>重置</span>
+        </button>
+      </div>
+    </div>
+    <div id="map"></div>
+  </article>
+
+  <article class="panel">
+    <div class="panel-header">
+      <h3>实时指标</h3>
+      <span id="live-timestamp" class="dim-text">暂无数据</span>
+    </div>
+    <div class="stats-grid">
+      <div><span>经度</span><strong id="metric-longitude">-</strong></div>
+      <div><span>纬度</span><strong id="metric-latitude">-</strong></div>
+      <div><span>高度</span><strong id="metric-altitude">-</strong></div>
+      <div><span>速度</span><strong id="metric-speed">-</strong></div>
+      <div><span>方向</span><strong id="metric-direction">-</strong></div>
+      <div><span>温度</span><strong id="metric-temperature">-</strong></div>
+      <div><span>湿度</span><strong id="metric-humidity">-</strong></div>
+      <div><span>气压</span><strong id="metric-pressure">-</strong></div>
+      <div><span>电量</span><strong id="metric-battery">-</strong></div>
+      <div><span>信号</span><strong id="metric-signal">-</strong></div>
+    </div>
+  </article>
+</section>
+
+<section class="flight-layout-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <h3>立体飞行视图</h3>
+      <span class="dim-text">融合经度、纬度与海拔的轨迹投影</span>
+    </div>
+    <div class="flight-canvas-shell">
+      <canvas id="flight-canvas"></canvas>
+    </div>
+    <div class="flight-legend">
+      <span class="legend-chip">
+        <i class="legend-swatch projection"></i>
+        <span>水平投影</span>
+      </span>
+      <span class="legend-chip">
+        <i class="legend-swatch trajectory"></i>
+        <span>立体轨迹</span>
+      </span>
+      <span class="legend-chip">
+        <i class="legend-swatch active"></i>
+        <span>当前气球位置</span>
+      </span>
+    </div>
+  </article>
+
+  <article class="panel altitude-panel">
+    <div class="panel-header">
+      <h3>海拔态势</h3>
+      <span id="altitude-current-label" class="dim-text">暂无高度数据</span>
+    </div>
+    <div class="altitude-meter-block">
+      <div class="altitude-meter">
+        <div class="altitude-meter-fill" id="altitude-meter-fill"></div>
+        <div class="altitude-meter-marker" id="altitude-meter-marker"></div>
+      </div>
+      <div class="altitude-scale">
+        <span id="altitude-top-label">0 m</span>
+        <span id="altitude-mid-label">0 m</span>
+        <span id="altitude-bottom-label">0 m</span>
+      </div>
+    </div>
+    <div class="altitude-kpi-grid">
+      <div>
+        <span>当前高度</span>
+        <strong id="altitude-current-kpi">-</strong>
+      </div>
+      <div>
+        <span>最高高度</span>
+        <strong id="altitude-max-kpi">-</strong>
+      </div>
+      <div>
+        <span>海拔跨度</span>
+        <strong id="altitude-span-kpi">-</strong>
+      </div>
+      <div>
+        <span>水平距离</span>
+        <strong id="distance-kpi">-</strong>
+      </div>
+    </div>
+  </article>
+</section>
+
+<section class="two-column-grid">
+  <article class="panel">
+    <div class="panel-header">
+      <h3>趋势曲线</h3>
+      <span class="dim-text">高度与电量</span>
+    </div>
+    <canvas id="telemetry-chart" height="140"></canvas>
+  </article>
+  <article class="panel">
+    <div class="panel-header">
+      <h3>近期告警</h3>
+      <a href="/alerts" class="text-link">前往告警中心</a>
+    </div>
+    <div class="table-wrapper compact-table">
+      <table>
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>类型</th>
+            <th>状态</th>
+            <th>内容</th>
+          </tr>
+        </thead>
+        <tbody id="recent-alerts-body"></tbody>
+      </table>
+    </div>
+  </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  ensureAuth();
+  fillCurrentUser();
+
+  let taskMap = [];
+  let selectedTaskId = null;
+  let map;
+  let telemetryPolyline;
+  let telemetryMarker;
+  let chart;
+  let flightCanvas;
+  let historyData = [];
+  let playbackTimer = null;
+  let playbackIndex = 0;
+  let activeFlightIndex = -1;
+  let socket;
+
+  function initMap() {
+    map = L.map("map").setView([31.2304, 121.4737], 6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap",
+    }).addTo(map);
+    telemetryPolyline = L.polyline([], {color: "#f97316", weight: 4}).addTo(map);
+    telemetryMarker = L.marker([31.2304, 121.4737]).addTo(map);
+  }
+
+  function initChart() {
+    const ctx = document.getElementById("telemetry-chart");
+    chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "高度",
+            data: [],
+            borderColor: "#1d4ed8",
+            backgroundColor: "rgba(29, 78, 216, 0.15)",
+            yAxisID: "y",
+            tension: 0.3,
+          },
+          {
+            label: "电量",
+            data: [],
+            borderColor: "#f97316",
+            backgroundColor: "rgba(249, 115, 22, 0.15)",
+            yAxisID: "y1",
+            tension: 0.3,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {mode: "index", intersect: false},
+        scales: {
+          y: {type: "linear", position: "left"},
+          y1: {type: "linear", position: "right", grid: {drawOnChartArea: false}},
+        },
+      },
+    });
+  }
+
+  function initFlightView() {
+    flightCanvas = document.getElementById("flight-canvas");
+    window.addEventListener("resize", () => renderFlightPanels(activeFlightIndex));
+  }
+
+  async function loadTasks() {
+    taskMap = await apiFetch("/api/tasks");
+    const selector = document.getElementById("task-selector");
+    selector.innerHTML = taskMap.map(task => `<option value="${task.id}">${task.task_code} / ${task.task_name}</option>`).join("");
+    if (!selectedTaskId && taskMap.length) {
+      selectedTaskId = taskMap[0].id;
+    }
+    selector.value = selectedTaskId || "";
+    selector.addEventListener("change", async (event) => {
+      selectedTaskId = Number(event.target.value);
+      await loadHistory();
+    });
+  }
+
+  function setMetric(id, value, suffix = "") {
+    document.getElementById(id).textContent = value === null || value === undefined ? "-" : `${value}${suffix}`;
+  }
+
+  function updateLiveCards(item) {
+    if (!item) return;
+    setMetric("metric-longitude", Number(item.longitude).toFixed(4));
+    setMetric("metric-latitude", Number(item.latitude).toFixed(4));
+    setMetric("metric-altitude", Number(item.altitude).toFixed(1), " m");
+    setMetric("metric-speed", Number(item.speed).toFixed(1), " m/s");
+    setMetric("metric-direction", Number(item.direction).toFixed(1), " °");
+    setMetric("metric-temperature", Number(item.temperature).toFixed(1), " °C");
+    setMetric("metric-humidity", Number(item.humidity).toFixed(1), " %");
+    setMetric("metric-pressure", Number(item.pressure).toFixed(1), " hPa");
+    setMetric("metric-battery", Number(item.battery_level).toFixed(1), " %");
+    setMetric("metric-signal", Number(item.signal_strength).toFixed(1));
+    document.getElementById("live-timestamp").textContent = formatDateTime(item.reported_at);
+  }
+
+  function renderAlerts(alerts) {
+    const tbody = document.getElementById("recent-alerts-body");
+    tbody.innerHTML = alerts.map(alert => `
+      <tr>
+        <td>${formatDateTime(alert.triggered_at)}</td>
+        <td>${alert.alert_type}</td>
+        <td><span class="status-chip ${alert.status.toLowerCase()}">${alert.status}</span></td>
+        <td>${alert.message}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="empty-row">暂无告警</td></tr>`;
+  }
+
+  function renderHistory() {
+    const points = historyData.map(item => [item.latitude, item.longitude]);
+    telemetryPolyline.setLatLngs(points);
+    if (points.length) {
+      telemetryMarker.setLatLng(points[points.length - 1]);
+      map.fitBounds(points, {padding: [24, 24]});
+    }
+    chart.data.labels = historyData.map(item => formatTime(item.reported_at));
+    chart.data.datasets[0].data = historyData.map(item => item.altitude);
+    chart.data.datasets[1].data = historyData.map(item => item.battery_level);
+    chart.update();
+    if (historyData.length) {
+      updateLiveCards(historyData[historyData.length - 1]);
+    }
+    renderFlightPanels(historyData.length - 1);
+  }
+
+  async function loadHistory() {
+    if (!selectedTaskId) return;
+    historyData = await apiFetch(`/api/telemetry/history?task_id=${selectedTaskId}`);
+    playbackIndex = 0;
+    renderHistory();
+  }
+
+  async function loadSummary() {
+    const data = await apiFetch("/api/dashboard/summary");
+    document.getElementById("metric-running-tasks").textContent = data.counts.running_tasks;
+    document.getElementById("metric-total-devices").textContent = data.counts.total_devices;
+    document.getElementById("metric-online-devices").textContent = data.counts.online_devices;
+    document.getElementById("metric-unresolved-alerts").textContent = data.counts.unresolved_alerts;
+    renderAlerts(data.recent_alerts);
+  }
+
+  function startPlayback() {
+    if (!historyData.length || playbackTimer) return;
+    playbackTimer = window.setInterval(() => {
+      if (playbackIndex >= historyData.length) {
+        stopPlayback();
+        return;
+      }
+      const item = historyData[playbackIndex];
+      telemetryMarker.setLatLng([item.latitude, item.longitude]);
+      updateLiveCards(item);
+      renderFlightPanels(playbackIndex);
+      playbackIndex += 1;
+    }, 800);
+  }
+
+  function stopPlayback() {
+    if (playbackTimer) {
+      window.clearInterval(playbackTimer);
+      playbackTimer = null;
+    }
+  }
+
+  function resetPlayback() {
+    stopPlayback();
+    playbackIndex = 0;
+    if (historyData.length) {
+      telemetryMarker.setLatLng([historyData[0].latitude, historyData[0].longitude]);
+      updateLiveCards(historyData[0]);
+      renderFlightPanels(0);
+    }
+  }
+
+  function createLinearInterpolator(startHex, endHex) {
+    const parse = (hex) => {
+      const value = hex.replace("#", "");
+      return [
+        Number.parseInt(value.slice(0, 2), 16),
+        Number.parseInt(value.slice(2, 4), 16),
+        Number.parseInt(value.slice(4, 6), 16),
+      ];
+    };
+    const [sr, sg, sb] = parse(startHex);
+    const [er, eg, eb] = parse(endHex);
+    return (ratio) => {
+      const clamp = Math.max(0, Math.min(1, ratio));
+      const r = Math.round(sr + (er - sr) * clamp);
+      const g = Math.round(sg + (eg - sg) * clamp);
+      const b = Math.round(sb + (eb - sb) * clamp);
+      return `rgb(${r}, ${g}, ${b})`;
+    };
+  }
+
+  const altitudeColor = createLinearInterpolator("#f97316", "#2563eb");
+
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const toRad = (value) => value * Math.PI / 180;
+    const earthRadius = 6371000;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return earthRadius * c;
+  }
+
+  function formatDistance(meters) {
+    if (!Number.isFinite(meters) || meters <= 0) return "0 m";
+    if (meters >= 1000) {
+      return `${(meters / 1000).toFixed(2)} km`;
+    }
+    return `${meters.toFixed(0)} m`;
+  }
+
+  function fitCanvas(canvas) {
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(Math.floor(rect.width), 1);
+    const height = Math.max(Math.floor(rect.height), 1);
+    const dpr = window.devicePixelRatio || 1;
+    const targetWidth = Math.floor(width * dpr);
+    const targetHeight = Math.floor(height * dpr);
+    if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return {ctx, width, height};
+  }
+
+  function renderFlightPanels(activeIndex = historyData.length - 1) {
+    activeFlightIndex = activeIndex;
+    renderFlightPerspective(activeIndex);
+    renderAltitudePanel(activeIndex);
+  }
+
+  function renderFlightPerspective(activeIndex = historyData.length - 1) {
+    const setup = fitCanvas(flightCanvas);
+    if (!setup) return;
+    const {ctx, width, height} = setup;
+    ctx.clearRect(0, 0, width, height);
+
+    if (!historyData.length) {
+      ctx.fillStyle = "#64748b";
+      ctx.font = "600 16px Microsoft YaHei UI";
+      ctx.textAlign = "center";
+      ctx.fillText("暂无飞行轨迹数据", width / 2, height / 2);
+      return;
+    }
+
+    const safeIndex = Math.max(0, Math.min(activeIndex, historyData.length - 1));
+    const visibleHistory = historyData.slice(0, safeIndex + 1);
+    const longitudes = historyData.map(item => Number(item.longitude));
+    const latitudes = historyData.map(item => Number(item.latitude));
+    const altitudes = historyData.map(item => Number(item.altitude));
+
+    const lonMin = Math.min(...longitudes);
+    const lonMax = Math.max(...longitudes);
+    const latMin = Math.min(...latitudes);
+    const latMax = Math.max(...latitudes);
+    const altMin = Math.min(...altitudes);
+    const altMax = Math.max(...altitudes);
+
+    const rangeOrOne = (minValue, maxValue) => Math.max(maxValue - minValue, 1);
+    const lonRange = rangeOrOne(lonMin, lonMax);
+    const latRange = rangeOrOne(latMin, latMax);
+    const altRange = Math.max(altMax - altMin, Math.max(altMax, 100), 1);
+
+    const margin = 42;
+    const originX = margin + width * 0.18;
+    const originY = height - margin;
+    const scaleX = Math.max((width - margin * 2) * 0.36, 120);
+    const scaleY = Math.max((height - margin * 2) * 0.16, 56);
+    const scaleZ = Math.max((height - margin * 2) * 0.62, 160);
+
+    function project(longitude, latitude, altitudeValue) {
+      const x = (longitude - lonMin) / lonRange;
+      const y = (latitude - latMin) / latRange;
+      const z = (altitudeValue - altMin) / altRange;
+      return {
+        x: originX + (x - y) * scaleX,
+        y: originY - z * scaleZ + (x + y) * scaleY,
+      };
+    }
+
+    function drawGrid() {
+      const steps = 4;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.26)";
+      for (let step = 0; step <= steps; step += 1) {
+        const ratio = step / steps;
+        const lineStart = project(lonMin + lonRange * ratio, latMin, altMin);
+        const lineEnd = project(lonMin + lonRange * ratio, latMax, altMin);
+        ctx.beginPath();
+        ctx.moveTo(lineStart.x, lineStart.y);
+        ctx.lineTo(lineEnd.x, lineEnd.y);
+        ctx.stroke();
+
+        const crossStart = project(lonMin, latMin + latRange * ratio, altMin);
+        const crossEnd = project(lonMax, latMin + latRange * ratio, altMin);
+        ctx.beginPath();
+        ctx.moveTo(crossStart.x, crossStart.y);
+        ctx.lineTo(crossEnd.x, crossEnd.y);
+        ctx.stroke();
+      }
+
+      const baseOrigin = project(lonMin, latMin, altMin);
+      const altitudeTop = project(lonMin, latMin, altMax);
+      ctx.strokeStyle = "rgba(37, 99, 235, 0.4)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(baseOrigin.x, baseOrigin.y);
+      ctx.lineTo(altitudeTop.x, altitudeTop.y);
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "600 12px Microsoft YaHei UI";
+      ctx.fillText(`海拔 ${altMax.toFixed(0)} m`, altitudeTop.x + 10, altitudeTop.y + 4);
+      ctx.fillText(`海平面 ${altMin.toFixed(0)} m`, baseOrigin.x + 10, baseOrigin.y + 4);
+    }
+
+    drawGrid();
+
+    const groundPoints = visibleHistory.map(item => project(Number(item.longitude), Number(item.latitude), altMin));
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    groundPoints.forEach((point, index) => {
+      if (index === 0) {
+        ctx.moveTo(point.x, point.y);
+      } else {
+        ctx.lineTo(point.x, point.y);
+      }
+    });
+    ctx.stroke();
+    ctx.restore();
+
+    for (let index = 1; index < visibleHistory.length; index += 1) {
+      const previous = visibleHistory[index - 1];
+      const current = visibleHistory[index];
+      const start = project(Number(previous.longitude), Number(previous.latitude), Number(previous.altitude));
+      const end = project(Number(current.longitude), Number(current.latitude), Number(current.altitude));
+      const ratio = altRange ? (Number(current.altitude) - altMin) / altRange : 0;
+      ctx.strokeStyle = altitudeColor(ratio);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+    }
+
+    const activeRecord = visibleHistory[visibleHistory.length - 1];
+    const activePoint = project(Number(activeRecord.longitude), Number(activeRecord.latitude), Number(activeRecord.altitude));
+    const activeShadow = project(Number(activeRecord.longitude), Number(activeRecord.latitude), altMin);
+
+    ctx.save();
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = "rgba(37, 99, 235, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(activePoint.x, activePoint.y);
+    ctx.lineTo(activeShadow.x, activeShadow.y);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(37, 99, 235, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(activeShadow.x, activeShadow.y + 6, 16, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const balloonGradient = ctx.createLinearGradient(activePoint.x - 18, activePoint.y - 18, activePoint.x + 18, activePoint.y + 18);
+    balloonGradient.addColorStop(0, "#60a5fa");
+    balloonGradient.addColorStop(1, "#2563eb");
+    ctx.fillStyle = balloonGradient;
+    ctx.beginPath();
+    ctx.arc(activePoint.x, activePoint.y, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(activePoint.x, activePoint.y + 11);
+    ctx.lineTo(activePoint.x, activePoint.y + 20);
+    ctx.stroke();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 12px Microsoft YaHei UI";
+    ctx.textAlign = "left";
+    ctx.fillText(`当前高度 ${Number(activeRecord.altitude).toFixed(0)} m`, activePoint.x + 18, activePoint.y - 14);
+    ctx.fillStyle = "#64748b";
+    ctx.font = "12px Microsoft YaHei UI";
+    ctx.fillText(`经纬度 ${Number(activeRecord.longitude).toFixed(3)}, ${Number(activeRecord.latitude).toFixed(3)}`, activePoint.x + 18, activePoint.y + 4);
+  }
+
+  function renderAltitudePanel(activeIndex = historyData.length - 1) {
+    const topLabel = document.getElementById("altitude-top-label");
+    const midLabel = document.getElementById("altitude-mid-label");
+    const bottomLabel = document.getElementById("altitude-bottom-label");
+    const currentLabel = document.getElementById("altitude-current-label");
+    const fill = document.getElementById("altitude-meter-fill");
+    const marker = document.getElementById("altitude-meter-marker");
+
+    if (!historyData.length) {
+      topLabel.textContent = "0 m";
+      midLabel.textContent = "0 m";
+      bottomLabel.textContent = "0 m";
+      currentLabel.textContent = "暂无高度数据";
+      fill.style.height = "0%";
+      marker.style.bottom = "0%";
+      document.getElementById("altitude-current-kpi").textContent = "-";
+      document.getElementById("altitude-max-kpi").textContent = "-";
+      document.getElementById("altitude-span-kpi").textContent = "-";
+      document.getElementById("distance-kpi").textContent = "-";
+      return;
+    }
+
+    const safeIndex = Math.max(0, Math.min(activeIndex, historyData.length - 1));
+    const visibleHistory = historyData.slice(0, safeIndex + 1);
+    const altitudes = historyData.map(item => Number(item.altitude));
+    const minAltitude = Math.min(...altitudes);
+    const maxAltitude = Math.max(...altitudes);
+    const currentAltitude = Number(historyData[safeIndex].altitude);
+    const spanAltitude = maxAltitude - minAltitude;
+
+    let distanceMeters = 0;
+    for (let index = 1; index < visibleHistory.length; index += 1) {
+      const previous = visibleHistory[index - 1];
+      const current = visibleHistory[index];
+      distanceMeters += haversineMeters(
+        Number(previous.latitude),
+        Number(previous.longitude),
+        Number(current.latitude),
+        Number(current.longitude),
+      );
+    }
+
+    const ratio = spanAltitude > 0 ? (currentAltitude - minAltitude) / spanAltitude : 1;
+    const percent = Math.max(0, Math.min(1, ratio)) * 100;
+
+    topLabel.textContent = `${maxAltitude.toFixed(0)} m`;
+    midLabel.textContent = `${(minAltitude + spanAltitude / 2).toFixed(0)} m`;
+    bottomLabel.textContent = `${minAltitude.toFixed(0)} m`;
+    currentLabel.textContent = `${currentAltitude.toFixed(0)} m / 海平面`;
+    fill.style.height = `${Math.max(percent, 6)}%`;
+    fill.style.background = `linear-gradient(180deg, ${altitudeColor(1)}, ${altitudeColor(0)})`;
+    marker.style.bottom = `${percent}%`;
+
+    document.getElementById("altitude-current-kpi").textContent = `${currentAltitude.toFixed(1)} m`;
+    document.getElementById("altitude-max-kpi").textContent = `${maxAltitude.toFixed(1)} m`;
+    document.getElementById("altitude-span-kpi").textContent = `${spanAltitude.toFixed(1)} m`;
+    document.getElementById("distance-kpi").textContent = formatDistance(distanceMeters);
+  }
+
+  function initSocket() {
+    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${protocol}://${window.location.host}/ws/telemetry?token=${encodeURIComponent(getToken())}`);
+    socket.onmessage = async (event) => {
+      const data = JSON.parse(event.data);
+      if (data.type !== "telemetry") return;
+      const payload = data.payload;
+      if (!selectedTaskId || Number(payload.task_id) !== Number(selectedTaskId)) return;
+      historyData.push(payload);
+      renderHistory();
+      await loadSummary();
+    };
+  }
+
+  document.getElementById("refresh-dashboard").addEventListener("click", async () => {
+    await loadSummary();
+    await loadHistory();
+  });
+  document.getElementById("playback-start").addEventListener("click", startPlayback);
+  document.getElementById("playback-pause").addEventListener("click", stopPlayback);
+  document.getElementById("playback-reset").addEventListener("click", resetPlayback);
+
+  async function boot() {
+    initMap();
+    initChart();
+    initFlightView();
+    await loadTasks();
+    await loadSummary();
+    await loadHistory();
+    initSocket();
+    window.setInterval(loadSummary, 20000);
+  }
+
+  boot();
+</script>
+{% endblock %}
